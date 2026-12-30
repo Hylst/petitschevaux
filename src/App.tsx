@@ -177,6 +177,7 @@ export default function App() {
               </h1>
               <p className="text-[11px] font-medium text-slate-400 flex items-center gap-1.5">
                 <span>Créé par Geoffroy Streit (Hylst) avec l'aide d'une IA</span>
+                <span>· Graphismes générés par IA</span>
               </p>
             </div>
           </div>
