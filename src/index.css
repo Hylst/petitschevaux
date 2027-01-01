@@ -17,6 +17,21 @@
   }
 }
 
+.hint-fine {
+  display: inline;
+}
+.hint-coarse {
+  display: none;
+}
+@media (pointer: coarse) {
+  .hint-fine {
+    display: none;
+  }
+  .hint-coarse {
+    display: inline;
+  }
+}
+
 @keyframes rollDice3D {
   0% {
     transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1);

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Color,
   COLORS,
@@ -17,9 +17,11 @@ interface BoardProps {
   movable: string[];
   currentColor: Color;
   dice: number | null;
-  onTokenClick: (id: string) => void;
   interactive: boolean;
   lastMovedId: string | null;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onConfirm: (id: string) => void;
 }
 
 const TRACK_KEYS = new Set(TRACK.map(([r, c]) => `${r},${c}`));
@@ -81,8 +83,9 @@ function getTargetCoord(t: Token, dice: number): { r: number; c: number } | null
 }
 
 export default function Board(props: BoardProps) {
-  const { tokens, movable, dice, onTokenClick, interactive, lastMovedId } = props;
+  const { tokens, movable, dice, interactive, lastMovedId, selectedId, onSelect, onConfirm } = props;
   const [hoverId, setHoverId] = useState<string | null>(null);
+  const pointerTypeRef = useRef<string>("");
 
   // Build track + home cells.
   const cells: React.ReactNode[] = [];
@@ -152,58 +155,102 @@ export default function Board(props: BoardProps) {
 
     const def = PLAYERS[t.color];
     const canMove = movable.includes(t.id) && interactive;
-    const isHovered = hoverId === t.id && canMove;
-    const size = t.state === "yard" ? CELL * 1.18 : CELL * 0.86;
+    const isSelected = selectedId === t.id;
+    const isHovered = (hoverId === t.id || isSelected) && canMove;
+    const visualSize = t.state === "yard" ? CELL * 1.55 : CELL * 1.02;
+    // Cible tactile de 44 px minimum des qu'un pion est jouable, sans grossir
+    // le disque visible qui doit rester dans sa case.
+    const hitSize = canMove ? Math.max(visualSize, CELL * 2.3) : visualSize;
 
     return (
       <button
         key={t.id}
-        onClick={() => canMove && onTokenClick(t.id)}
-        onMouseEnter={() => canMove && setHoverId(t.id)}
-        onMouseLeave={() => setHoverId(null)}
+        type="button"
+        aria-label={`Pion ${t.slot + 1} ${def.name}${canMove ? (isSelected ? ", sélectionné, touchez à nouveau pour déplacer" : ", jouable") : ""}`}
+        onPointerDown={(e) => {
+          pointerTypeRef.current = e.pointerType;
+        }}
+        onPointerEnter={(e) => {
+          if (e.pointerType === "mouse" && canMove) setHoverId(t.id);
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") setHoverId(null);
+        }}
+        onFocus={() => canMove && setHoverId(t.id)}
+        onBlur={() => setHoverId(null)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") pointerTypeRef.current = "";
+        }}
+        onClick={() => {
+          if (!canMove) return;
+          const isTouchPointer = pointerTypeRef.current === "touch" || pointerTypeRef.current === "pen";
+          pointerTypeRef.current = "";
+          if (isTouchPointer) {
+            if (isSelected) {
+              onSelect(null);
+              onConfirm(t.id);
+            } else {
+              onSelect(t.id);
+            }
+          } else {
+            onConfirm(t.id);
+          }
+        }}
         disabled={!canMove}
         style={{
           position: "absolute",
           top: `${(r + dy) * CELL}%`,
           left: `${(c + dx) * CELL}%`,
-          width: `${size}%`,
-          height: `${size}%`,
+          width: `${hitSize}%`,
+          height: `${hitSize}%`,
           transform: `translate(-50%, -50%) ${
             isHovered ? "scale(1.2) translateY(-4px)" : ""
           }`,
-          background: `radial-gradient(circle at 35% 25%, ${def.light}, ${def.hex} 75%, #881337 100%)`,
-          border: "2.5px solid rgba(255,255,255,0.95)",
-          boxShadow:
-            (canMove
-              ? `0 0 15px 4px ${def.hex}, 0 0 0 3px rgba(255,255,255,0.9)`
-              : "0 4px 6px rgba(0,0,0,0.3)") +
-            (t.id === lastMovedId ? ", 0 0 25px 8px rgba(255,255,255,0.85)" : "") +
-            (isHovered ? ", 0 8px 16px rgba(0,0,0,0.5)" : ""),
           cursor: canMove ? "pointer" : "default",
           zIndex: canMove ? (isHovered ? 50 : 40) : 20,
           transition: "all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)",
-          // @ts-ignore
-          "--pulse-color": def.hex,
         }}
-        className={`rounded-full flex items-center justify-center font-bold text-white shadow-xl ${
-          canMove && !isHovered ? "animate-token-pulse animate-float" : ""
+        className={`rounded-full flex items-center justify-center ${
+          canMove && !isHovered ? "animate-float" : ""
         }`}
-        title={canMove ? `Cliquez pour déplacer ${def.name}` : undefined}
+        title={canMove ? (isSelected ? "Touchez à nouveau pour déplacer" : `Cliquez pour déplacer ${def.name}`) : undefined}
       >
-        {t.state === "done" && <span className="text-[10px]">★</span>}
-        {t.state !== "done" && (
-          <span className="opacity-40 text-[9px] drop-shadow">
-            {t.slot + 1}
-          </span>
-        )}
+        <span
+          aria-hidden="true"
+          className={`flex items-center justify-center rounded-full font-bold text-white ${
+            canMove && !isHovered ? "animate-token-pulse" : ""
+          }`}
+          style={{
+            width: `${(visualSize / hitSize) * 100}%`,
+            height: `${(visualSize / hitSize) * 100}%`,
+            background: `radial-gradient(circle at 35% 25%, ${def.light}, ${def.hex} 75%, #881337 100%)`,
+            border: "2.5px solid rgba(255,255,255,0.95)",
+            boxShadow:
+              (canMove
+                ? `0 0 15px 4px ${def.hex}, 0 0 0 3px rgba(255,255,255,0.9)`
+                : "0 4px 6px rgba(0,0,0,0.3)") +
+              (t.id === lastMovedId ? ", 0 0 25px 8px rgba(255,255,255,0.85)" : "") +
+              (isHovered ? ", 0 8px 16px rgba(0,0,0,0.5)" : ""),
+            // @ts-ignore
+            "--pulse-color": def.hex,
+          }}
+        >
+          {t.state === "done" && <span className="text-[10px] sm:text-xs">★</span>}
+          {t.state !== "done" && (
+            <span className="opacity-50 text-[10px] font-black drop-shadow sm:text-[11px]">
+              {t.slot + 1}
+            </span>
+          )}
+        </span>
       </button>
     );
   });
 
   // Calculate Ghost Preview
+  const previewId = interactive ? (hoverId ?? selectedId) : null;
   let ghostEl: React.ReactNode = null;
-  if (hoverId && dice !== null) {
-    const hoveringToken = tokens.find((t) => t.id === hoverId);
+  if (previewId && dice !== null) {
+    const hoveringToken = tokens.find((t) => t.id === previewId && movable.includes(t.id));
     if (hoveringToken) {
       const targetC = getTargetCoord(hoveringToken, dice);
       if (targetC) {

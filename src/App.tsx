@@ -51,11 +51,31 @@ export default function App() {
   const [showInfo, setShowInfo] = useState(false);
   const [sfxOn, setSfxOn] = useState(true);
   const [activeTab, setActiveTab] = useState<"controls" | "history" | "rules">("controls");
+  const [selectedToken, setSelectedToken] = useState<string | null>(null);
   const timers = useRef<number[]>([]);
 
   const color = currentColor(state);
   const isAITurn = state.types[color] === "ai" && state.phase !== "gameover";
   const isHumanTurn = state.types[color] === "human" && state.phase !== "gameover";
+  const movableTokens = state.tokens.filter((t) => state.movable.includes(t.id));
+
+  useEffect(() => {
+    setSelectedToken(null);
+  }, [state.phase, state.dice, state.turnIdx]);
+
+  function confirmMove(id: string) {
+    setSelectedToken(null);
+    dispatch({ type: "MOVE", id });
+  }
+
+  function handleStripToken(id: string) {
+    if (selectedToken === id) {
+      confirmMove(id);
+    } else {
+      setSelectedToken(id);
+      if (sfxOn) sound.playClick();
+    }
+  }
 
   function clearTimers() {
     timers.current.forEach((t) => clearTimeout(t));
@@ -166,16 +186,16 @@ export default function App() {
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-indigo-950 to-slate-950 text-slate-100 pb-12">
       {/* Premium Header */}
       <header className="border-b border-white/10 bg-white/5 backdrop-blur-md sticky top-0 z-40 shadow-xl">
-        <div className="mx-auto max-w-7xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-rose-500 via-indigo-500 to-emerald-400 p-0.5 shadow-lg shadow-indigo-500/30 flex items-center justify-center">
+        <div className="mx-auto max-w-7xl px-3 py-3 sm:px-4 sm:py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="h-10 w-10 shrink-0 rounded-2xl bg-gradient-to-tr from-rose-500 via-indigo-500 to-emerald-400 p-0.5 shadow-lg shadow-indigo-500/30 flex items-center justify-center">
               <Sparkles className="w-5 h-5 text-white animate-spin" style={{ animationDuration: "6s" }} />
             </div>
-            <div>
+            <div className="min-w-0">
               <h1 className="text-xl font-black tracking-tight bg-gradient-to-r from-rose-400 via-amber-300 to-emerald-400 bg-clip-text text-transparent">
                 Petits Chevaux
               </h1>
-              <p className="text-[11px] font-medium text-slate-400 flex items-center gap-1.5">
+              <p className="text-[11px] font-medium text-slate-400 flex flex-wrap items-center gap-x-1.5">
                 <span>Créé par Geoffroy Streit (Hylst) avec l'aide d'une IA</span>
                 <span>· Graphismes générés par IA</span>
               </p>
@@ -183,19 +203,21 @@ export default function App() {
           </div>
 
           {/* Audio & Speed Top Actions */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:gap-3">
             {/* Speed Selector */}
-            <div className="flex items-center rounded-xl border border-white/10 bg-black/30 p-1 backdrop-blur-md">
-              <Zap className="w-3.5 h-3.5 text-amber-400 ml-2 mr-1" />
-              <span className="text-[11px] font-semibold text-slate-400 mr-2.5 hidden sm:inline">Vitesse:</span>
+            <div className="flex w-full items-center rounded-xl border border-white/10 bg-black/30 p-1 backdrop-blur-md sm:w-auto">
+              <Zap className="w-3.5 h-3.5 shrink-0 text-amber-400 ml-2 mr-1" aria-hidden="true" />
+              <span className="text-[11px] font-semibold text-slate-400 mr-2 hidden sm:inline">Vitesse:</span>
               {(["normal", "rapide", "eclair"] as GameSpeed[]).map((s) => (
                 <button
                   key={s}
+                  type="button"
+                  aria-pressed={speed === s}
                   onClick={() => {
                     setSpeed(s);
                     if (sfxOn) sound.playClick();
                   }}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold capitalize transition ${
+                  className={`min-h-11 flex-1 rounded-lg px-3 py-2 text-xs font-bold capitalize transition sm:flex-none ${
                     speed === s
                       ? "bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow"
                       : "text-slate-400 hover:text-white"
@@ -206,43 +228,53 @@ export default function App() {
               ))}
             </div>
 
-            {/* SFX Toggle */}
-            <button
-              onClick={toggleSfxSetting}
-              className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition shadow-lg ${
-                sfxOn
-                  ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30"
-                  : "border-white/10 bg-white/5 text-slate-400 hover:bg-white/10"
-              }`}
-              title="Activer/Désactiver les effets sonores"
-            >
-              {sfxOn ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4" />}
-              <span className="hidden md:inline">SFX</span>
-            </button>
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              {/* SFX Toggle */}
+              <button
+                type="button"
+                onClick={toggleSfxSetting}
+                aria-label={sfxOn ? "Couper les effets sonores" : "Activer les effets sonores"}
+                aria-pressed={sfxOn}
+                className={`min-h-11 min-w-11 flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition shadow-lg ${
+                  sfxOn
+                    ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30"
+                    : "border-white/10 bg-white/5 text-slate-400 hover:bg-white/10"
+                }`}
+                title="Activer/Désactiver les effets sonores"
+              >
+                {sfxOn ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4" />}
+                <span className="hidden md:inline">SFX</span>
+              </button>
 
-            {/* Music Toggle */}
-            <button
-              onClick={toggleMusicSetting}
-              className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition shadow-lg ${
-                musicOn
-                  ? "border-indigo-500/40 bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500/30"
-                  : "border-white/10 bg-white/5 text-slate-400 hover:bg-white/10"
-              }`}
-              title="Activer/Désactiver la musique d'ambiance lounge"
-            >
-              <Music className={`w-4 h-4 ${musicOn ? "text-indigo-400 animate-bounce" : ""}`} />
-              <span className="hidden md:inline">Musique</span>
-            </button>
+              {/* Music Toggle */}
+              <button
+                type="button"
+                onClick={toggleMusicSetting}
+                aria-label={musicOn ? "Couper la musique" : "Activer la musique"}
+                aria-pressed={musicOn}
+                className={`min-h-11 min-w-11 flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition shadow-lg ${
+                  musicOn
+                    ? "border-indigo-500/40 bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500/30"
+                    : "border-white/10 bg-white/5 text-slate-400 hover:bg-white/10"
+                }`}
+                title="Activer/Désactiver la musique d'ambiance lounge"
+              >
+                <Music className={`w-4 h-4 ${musicOn ? "text-indigo-400 animate-bounce" : ""}`} />
+                <span className="hidden md:inline">Musique</span>
+              </button>
 
-            {/* Info Toggle */}
-            <button
-              onClick={() => setShowInfo(true)}
-              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-slate-400 transition shadow-lg hover:bg-white/10"
-              title="Comment ce jeu a été fait"
-            >
-              <Info className="w-4 h-4" />
-              <span className="hidden md:inline">Infos</span>
-            </button>
+              {/* Info Toggle */}
+              <button
+                type="button"
+                onClick={() => setShowInfo(true)}
+                aria-label="Comment ce jeu a été fait"
+                className="min-h-11 min-w-11 flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-slate-400 transition shadow-lg hover:bg-white/10"
+                title="Comment ce jeu a été fait"
+              >
+                <Info className="w-4 h-4" />
+                <span className="hidden md:inline">Infos</span>
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -260,14 +292,14 @@ export default function App() {
               <p><strong className="text-white">Algorithmes notables :</strong> un 6 obtenu, une capture ou un pion arrivé donnent un tour supplémentaire ; trois 6 consécutifs annulent le tour en cours (règle traditionnelle). Les cases protégées (étoilées) empêchent la capture des pions qui s'y trouvent.</p>
             </div>
             <div className="border-t border-white/10 p-4 text-center">
-              <button onClick={() => setShowInfo(false)} className="px-6 py-2.5 rounded-xl font-black text-white bg-gradient-to-r from-rose-500 to-emerald-500 hover:brightness-110 active:scale-95 transition-all">Fermer</button>
+              <button onClick={() => setShowInfo(false)} className="min-h-11 px-6 py-2.5 rounded-xl font-black text-white bg-gradient-to-r from-rose-500 to-emerald-500 hover:brightness-110 active:scale-95 transition-all">Fermer</button>
             </div>
           </div>
         </div>
       )}
 
       {/* Main Container */}
-      <main className="mx-auto max-w-7xl px-4 py-8">
+      <main className="mx-auto max-w-7xl px-3 py-5 sm:px-4 sm:py-8">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1.3fr)_1fr]">
           {/* Ludo Board */}
           <div className="mx-auto w-full max-w-[620px] flex flex-col items-center">
@@ -276,15 +308,50 @@ export default function App() {
               movable={state.movable}
               currentColor={color}
               dice={state.dice}
-              onTokenClick={(id) => dispatch({ type: "MOVE", id })}
               interactive={isHumanTurn && state.phase === "move"}
               lastMovedId={state.lastMovedId}
+              selectedId={selectedToken}
+              onSelect={setSelectedToken}
+              onConfirm={confirmMove}
             />
+
+            {isHumanTurn && state.phase === "move" && movableTokens.length > 0 && (
+              <div className="mt-3 w-full rounded-2xl border border-white/10 bg-white/5 p-3 backdrop-blur" role="group" aria-label="Choisir un pion à déplacer">
+                <p className="text-center text-xs font-semibold text-slate-300">
+                  {selectedToken ? "Confirmez le déplacement du pion sélectionné." : "Choisissez un pion pour voir sa case d'arrivée."}
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {movableTokens.map((t) => {
+                    const selected = selectedToken === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        aria-pressed={selected}
+                        aria-label={`Pion ${t.slot + 1} ${PLAYERS[t.color].name}${selected ? ", sélectionné" : ""}`}
+                        onClick={() => handleStripToken(t.id)}
+                        className={`min-h-11 flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                          selected
+                            ? "border-white/70 bg-white/15 text-white shadow-lg"
+                            : "border-white/10 bg-black/20 text-slate-200 hover:bg-white/10"
+                        }`}
+                      >
+                        <span className="h-3.5 w-3.5 rounded-full ring-2 ring-white/40" style={{ background: PLAYERS[t.color].hex }} />
+                        Pion {t.slot + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Sub board notification tip */}
             <div className="mt-4 flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-2 text-xs text-slate-300 backdrop-blur">
               <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Survolez un pion jouable pour prévisualiser sa case d'arrivée. Obtenez un 6 pour sortir !</span>
+              <span>
+                <span className="hint-fine">Survolez un pion jouable pour prévisualiser sa case d'arrivée, puis cliquez pour le déplacer. Obtenez un 6 pour sortir !</span>
+                <span className="hint-coarse">Touchez un pion jouable pour voir sa case d'arrivée, touchez à nouveau pour le déplacer. Obtenez un 6 pour sortir !</span>
+              </span>
             </div>
           </div>
 
@@ -294,7 +361,7 @@ export default function App() {
             <div className="flex rounded-2xl border border-white/10 bg-white/5 p-1 backdrop-blur-lg">
               <button
                 onClick={() => { setActiveTab("controls"); if (sfxOn) sound.playClick(); }}
-                className={`flex-1 flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition ${
+                className={`min-h-14 flex-1 flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[11px] font-bold leading-tight transition sm:min-h-11 sm:flex-row sm:gap-2 sm:px-2 sm:text-xs ${
                   activeTab === "controls"
                     ? "bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-lg"
                     : "text-slate-400 hover:text-white"
@@ -306,7 +373,7 @@ export default function App() {
 
               <button
                 onClick={() => { setActiveTab("history"); if (sfxOn) sound.playClick(); }}
-                className={`flex-1 flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition ${
+                className={`min-h-14 flex-1 flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[11px] font-bold leading-tight transition sm:min-h-11 sm:flex-row sm:gap-2 sm:px-2 sm:text-xs ${
                   activeTab === "history"
                     ? "bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-lg"
                     : "text-slate-400 hover:text-white"
@@ -318,7 +385,7 @@ export default function App() {
 
               <button
                 onClick={() => { setActiveTab("rules"); if (sfxOn) sound.playClick(); }}
-                className={`flex-1 flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition ${
+                className={`min-h-14 flex-1 flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[11px] font-bold leading-tight transition sm:min-h-11 sm:flex-row sm:gap-2 sm:px-2 sm:text-xs ${
                   activeTab === "rules"
                     ? "bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-lg"
                     : "text-slate-400 hover:text-white"
@@ -453,7 +520,7 @@ export default function App() {
                               value: state.types[c] === "ai" ? "human" : "ai",
                             });
                           }}
-                          className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition shadow-sm ${
+                          className={`min-h-11 flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition shadow-sm ${
                             state.types[c] === "human"
                               ? "border-rose-500/40 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30"
                               : "border-indigo-500/40 bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500/30"
@@ -469,7 +536,7 @@ export default function App() {
                   {/* Reinit button */}
                   <button
                     onClick={() => handleReset(state.types)}
-                    className="mt-6 w-full flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs font-bold text-slate-300 hover:bg-white/10 hover:text-white transition"
+                    className="mt-6 min-h-11 w-full flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs font-bold text-slate-300 hover:bg-white/10 hover:text-white transition"
                   >
                     <RotateCcw className="w-4 h-4" /> Recommencer la Partie
                   </button>
